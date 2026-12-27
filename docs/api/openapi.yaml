@@ -1,0 +1,432 @@
+openapi: 3.0.3
+info:
+  title: Gym Management SaaS — Backend API
+  version: 0.1.0
+  description: >
+    Multi-tenant gym management API for the Flutter client. All endpoints except
+    /auth/login and actuator health require a Bearer JWT. Responses are scoped to the
+    caller's effective access (permission AND scope AND ownership). Errors are RFC 9457
+    ProblemDetail with a stable `code` and `requestId`. See docs/knowledge for details.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      summary: Sign in (demo accepts any password for a known account)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+  /auth/logout:
+    post:
+      summary: Sign out (stateless; client discards the token)
+      responses:
+        '204': { description: No Content }
+  /me:
+    get:
+      summary: Current user and all scoped role assignments
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MeResponse' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+  /orgs/{orgId}:
+    get:
+      summary: Organization including settings
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /orgs/{orgId}/settings:
+    put:
+      summary: Update gym settings (requires settings.manage)
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/GymSettings' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /orgs/{orgId}/branches:
+    get:
+      summary: Branches of the organization
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Branch' } } } } }
+  /orgs/{orgId}/plans:
+    get:
+      summary: Membership plans (requires plans.read)
+      parameters:
+        - { $ref: '#/components/parameters/OrgId' }
+        - { name: activeOnly, in: query, schema: { type: boolean, default: true } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Plan' } } } } }
+  /orgs/{orgId}/members:
+    get:
+      summary: Members visible to the caller (scoped + searchable)
+      parameters:
+        - { $ref: '#/components/parameters/OrgId' }
+        - { name: branchId, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: includeArchived, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Member' } } } } }
+    post:
+      summary: Create a member (requires members.create + branch reach)
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateMemberRequest' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /members/{id}:
+    get:
+      summary: A member (staff or self path)
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      summary: Update a member (requires members.update)
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } }
+  /members/{id}/archive:
+    post:
+      summary: Archive/restore a member (requires members.archive)
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { archived: { type: boolean } }, required: [archived] } } }
+      responses:
+        '204': { description: No Content }
+  /members/{id}/memberships:
+    get:
+      summary: Membership history (most recent first)
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Membership' } } } } }
+    post:
+      summary: Create a term (requires memberships.create)
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { planId: { type: string }, startDate: { type: string, format: date } }, required: [planId, startDate] } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Membership' } } } }
+  /members/{id}/memberships/renew:
+    post:
+      summary: Renew (server applies the start-date policy)
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { planId: { type: string }, renewalDate: { type: string, format: date } }, required: [planId, renewalDate] } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Membership' } } } }
+  /members/{id}/payments:
+    get:
+      summary: Payments for a member
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Payment' } } } } }
+    post:
+      summary: Record a payment (idempotent)
+      parameters:
+        - { $ref: '#/components/parameters/MemberId' }
+        - { name: Idempotency-Key, in: header, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RecordPaymentRequest' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+  /members/{id}/dues:
+    get:
+      summary: Outstanding dues for a member
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Money' } } } }
+  /orgs/{orgId}/attendance:
+    get:
+      summary: Attendance on a day (requires attendance.read)
+      parameters:
+        - { $ref: '#/components/parameters/OrgId' }
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: branchId, in: query, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AttendanceRecord' } } } } }
+  /members/{id}/attendance:
+    post:
+      summary: Check in (409 if already today; 422 if not eligible)
+      parameters: [ { $ref: '#/components/parameters/MemberId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { method: { type: string, enum: [staff, selfCheckIn] } }, required: [method] } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceRecord' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /orgs/{orgId}/roles:
+    get:
+      summary: Protected defaults + org custom roles (requires roles.read)
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Role' } } } } }
+    post:
+      summary: Clone a role into a custom role (requires roles.manage)
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { sourceRoleId: { type: string }, name: { type: string } }, required: [sourceRoleId, name] } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Role' } } } }
+  /roles/{id}/permissions:
+    put:
+      summary: Replace a custom role's permissions (403 on protected)
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { permissions: { type: array, items: { type: string } } }, required: [permissions] } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Role' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /roles/{id}:
+    delete:
+      summary: Delete a custom role (409 if in use)
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '204': { description: No Content }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /orgs/{orgId}/assignments:
+    get:
+      summary: Scoped role assignments in the org (requires roles.read)
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RoleAssignment' } } } } }
+    post:
+      summary: >-
+        Assign a role to a user in a scope (requires roles.assign). Anti-escalation and
+        tenant isolation apply; platform roles and cross-org roles are rejected (403),
+        unknown user / foreign branch (400), duplicate grant (409 ASSIGNMENT_EXISTS).
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { userId: { type: string }, roleId: { type: string }, branchId: { type: string, nullable: true } }, required: [userId, roleId] } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/RoleAssignment' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /assignments/{id}:
+    delete:
+      summary: >-
+        Revoke a role assignment (requires roles.assign + reach to its scope). Refuses to
+        remove the last Gym Owner of an organization (409 OWNER_REQUIRED).
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '204': { description: No Content }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /orgs/{orgId}/reports/summary:
+    get:
+      summary: Reports summary (requires reports.view)
+      parameters: [ { $ref: '#/components/parameters/OrgId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ReportSummary' } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    OrgId: { name: orgId, in: path, required: true, schema: { type: string } }
+    MemberId: { name: id, in: path, required: true, schema: { type: string } }
+  responses:
+    Problem:
+      description: RFC 9457 problem
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+  schemas:
+    Money:
+      type: object
+      required: [minorUnits, currencyCode]
+      properties:
+        minorUnits: { type: integer, format: int64, example: 150000 }
+        currencyCode: { type: string, example: INR }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { type: string } }
+    LoginResponse:
+      type: object
+      properties: { user: { $ref: '#/components/schemas/AppUser' }, token: { type: string } }
+    MeResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/AppUser' }
+        assignments: { type: array, items: { $ref: '#/components/schemas/RoleAssignment' } }
+    AppUser:
+      type: object
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        email: { type: string }
+        isPlatformAdmin: { type: boolean }
+        linkedMemberId: { type: string, nullable: true }
+    RoleAssignment:
+      type: object
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        roleId: { type: string }
+        scope:
+          type: object
+          properties: { organizationId: { type: string, nullable: true }, branchId: { type: string, nullable: true } }
+    Organization:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        settings: { $ref: '#/components/schemas/GymSettings' }
+    GymSettings:
+      type: object
+      properties:
+        attendancePolicy: { type: string, enum: [both, staffOnly, selfOnly] }
+        duesActivationPolicy: { type: string, enum: [allowWithDues, requireFullPayment] }
+        duesPolicyIsProvisional: { type: boolean }
+        defaultPlanDurationDays: { type: integer }
+        currencyCode: { type: string }
+        timezone: { type: string }
+    Branch:
+      type: object
+      properties: { id: { type: string }, organizationId: { type: string }, name: { type: string }, city: { type: string } }
+    Plan:
+      type: object
+      properties:
+        id: { type: string }
+        organizationId: { type: string }
+        name: { type: string }
+        durationDays: { type: integer }
+        price: { $ref: '#/components/schemas/Money' }
+        isActive: { type: boolean }
+    Member:
+      type: object
+      properties:
+        id: { type: string }
+        organizationId: { type: string }
+        branchId: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        assignedTrainerUserId: { type: string, nullable: true }
+        linkedUserId: { type: string, nullable: true }
+        archived: { type: boolean }
+        createdAtUtc: { type: string, format: date-time }
+    CreateMemberRequest:
+      type: object
+      required: [branchId, name, phone]
+      properties:
+        branchId: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        assignedTrainerUserId: { type: string, nullable: true }
+    Membership:
+      type: object
+      properties:
+        id: { type: string }
+        memberId: { type: string }
+        organizationId: { type: string }
+        branchId: { type: string }
+        planId: { type: string }
+        planName: { type: string }
+        startDate: { type: string, format: date }
+        expiryDate: { type: string, format: date }
+        priceCharged: { $ref: '#/components/schemas/Money' }
+        createdAtUtc: { type: string, format: date-time }
+    Payment:
+      type: object
+      properties:
+        id: { type: string }
+        memberId: { type: string }
+        membershipId: { type: string, nullable: true }
+        organizationId: { type: string }
+        branchId: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        method: { type: string, enum: [cash, card, upi, bankTransfer] }
+        date: { type: string, format: date }
+        recordedByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        note: { type: string, nullable: true }
+    RecordPaymentRequest:
+      type: object
+      required: [amount, method, date]
+      properties:
+        amount: { $ref: '#/components/schemas/Money' }
+        method: { type: string, enum: [cash, card, upi, bankTransfer] }
+        date: { type: string, format: date }
+        membershipId: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+    AttendanceRecord:
+      type: object
+      properties:
+        id: { type: string }
+        memberId: { type: string }
+        organizationId: { type: string }
+        branchId: { type: string }
+        timestampUtc: { type: string, format: date-time }
+        date: { type: string, format: date }
+        method: { type: string, enum: [staff, selfCheckIn] }
+        recordedByUserId: { type: string }
+    Role:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        permissions: { type: array, items: { type: string } }
+        isProtected: { type: boolean }
+        defaultKey: { type: string, nullable: true }
+        organizationId: { type: string, nullable: true }
+        description: { type: string }
+    ReportSummary:
+      type: object
+      properties:
+        membersByStatus:
+          type: object
+          properties:
+            active: { type: integer }
+            expiringSoon: { type: integer }
+            expired: { type: integer }
+            noMembership: { type: integer }
+            archived: { type: integer }
+        recordedThisMonth: { $ref: '#/components/schemas/Money' }
+        checkinsLast7Days: { type: array, items: { type: integer } }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        requestId: { type: string }
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            properties: { field: { type: string }, message: { type: string } }

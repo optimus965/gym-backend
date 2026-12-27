@@ -1,0 +1,90 @@
+spring:
+  application:
+    name: gym-backend
+
+  # Application (runtime) datasource — a RESTRICTED role without BYPASSRLS.
+  # Row-level security applies to every query issued through this connection.
+  datasource:
+    url: ${APP_DB_URL:jdbc:postgresql://localhost:5432/gymdb}
+    username: ${APP_DB_USER:gym_app}
+    password: ${APP_DB_PASSWORD:gym_app_pw}
+    hikari:
+      maximum-pool-size: ${APP_DB_POOL_MAX:10}
+      pool-name: gym-app-pool
+      connection-timeout: 10000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+        format_sql: false
+    show-sql: false
+
+  # Flyway runs as a PRIVILEGED migration role (owns the schema, may create the
+  # restricted app role and the RLS policies). Kept separate from the runtime role.
+  flyway:
+    enabled: true
+    url: ${MIGRATION_DB_URL:jdbc:postgresql://localhost:5432/gymdb}
+    user: ${MIGRATION_DB_USER:postgres}
+    password: ${MIGRATION_DB_PASSWORD:postgres}
+    locations: classpath:db/migration
+    placeholders:
+      app_role: ${APP_DB_USER:gym_app}
+      app_role_password: ${APP_DB_PASSWORD:gym_app_pw}
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-stacktrace: never
+    include-message: never
+
+app:
+  security:
+    jwt:
+      # HS256 secret. MUST be overridden in every non-local environment.
+      # Token issuance is isolated in TokenService so this can be replaced by an
+      # external OIDC provider (issuer-uri) with no change to controllers.
+      secret: ${JWT_SECRET:dev-only-insecure-secret-change-me-0123456789abcdef}
+      issuer: ${JWT_ISSUER:gym-backend}
+      ttl-minutes: ${JWT_TTL_MINUTES:720}
+    # Demo authentication: any password is accepted for a known account.
+    # Set false (and wire a real credential/OIDC flow) before production.
+    demo-accept-any-password: ${AUTH_DEMO_ANY_PASSWORD:true}
+  tenant:
+    default-currency: INR
+    default-timezone: Asia/Kolkata
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    env:
+      enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.gymdesk: INFO
+    org.flywaydb: INFO
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  flyway:
+    # The 'local' profile additionally applies the demo seed migrations.
+    locations: classpath:db/migration,classpath:db/demo
+logging:
+  level:
+    com.gymdesk: DEBUG

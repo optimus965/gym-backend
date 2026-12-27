@@ -1,0 +1,29 @@
+# Test profile. The datasource is provided by Testcontainers (see AbstractPostgresTest):
+# Flyway and the app connection point at the same containerized PostgreSQL, but the
+# app connection uses the restricted gym_app role so RLS is exercised in tests too.
+spring:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
+
+app:
+  security:
+    jwt:
+      secret: test-only-secret-0123456789-abcdefghijklmnopqrstuvwxyz
+      issuer: gym-backend-test
+      ttl-minutes: 60
+    demo-accept-any-password: true
+  tenant:
+    default-currency: INR
+    default-timezone: Asia/Kolkata
+
+logging:
+  level:
+    com.gymdesk: DEBUG
+    org.testcontainers: INFO

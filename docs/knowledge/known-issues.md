@@ -1,0 +1,76 @@
+# Known issues & follow-ups
+
+Honest record of gaps and deferred decisions. No secrets or PII here. For the overall
+build status snapshot, see [INDEX](INDEX.md#build-status). This note separates **decisions
+that need the product owner** from **work that is understood but deferred**.
+
+## Decisions needed from the product owner
+
+These are blocked on a call from you, not on engineering — a future session should ask
+before acting on any of them (they change approved scope or a published contract, CLAUDE.md §1).
+
+1. **API path versioning.** Endpoints are currently unversioned (`/orgs/...`, `/members/...`)
+   rather than under `/api/v1` (CLAUDE.md §9). Adding a version prefix is a **breaking change**
+   to the published Flutter contract and needs a coordinated client change. The generated
+   OpenAPI document (`/v3/api-docs`) now makes the current contract explicit. Decide: version
+   now (before more clients ship) or stay unversioned for the demo.
+2. **Authentication productionization.** Demo login accepts any password
+   (`demo-accept-any-password=true`) and mints HS256 tokens with a dev secret. Decide the real
+   approach: external OIDC/IdP vs a self-hosted credential flow; symmetric vs asymmetric
+   signing; refresh/rotation/revocation policy. See [ADR-0002](decisions/ADR-0002-auth.md).
+3. **Unpaid-dues activation policy default** (`duesPolicyIsProvisional=true`). Whether a new
+   member with outstanding dues counts as active is exposed per-gym and not hardcoded; the
+   sensible global default for a new org is still your call.
+4. **Dedicated ownership-transfer endpoint?** Transfer is currently implicit (assign Gym Owner
+   to another user, then revoke the old owner — the last-owner guard permits this safely). A
+   single atomic "transfer ownership" operation is an optional refinement — build it only if
+   the product wants one explicit action.
+
+## Pre-production hardening (work understood; no decision needed)
+
+- **Disable demo auth + set real secrets.** Turn off `demo-accept-any-password` and override
+  `JWT_SECRET` (and issuer/audience) in every non-local environment before release.
+- **Refresh-token / revocation flow.** `/auth/logout` is a client-side token discard today;
+  add rotation/revocation once the auth approach above is chosen.
+- **Rate limiting** on auth and sensitive/expensive endpoints is not yet implemented
+  (CLAUDE.md §7).
+
+## Deferred engineering (roadmap)
+
+- **Tracing export.** Micrometer Observation + Actuator are in; the OTLP bridge was removed
+  to avoid exporting to a non-existent collector. Wire a collector + exporter when available.
+  See [observability](operations/observability.md).
+- **Request-summary logging & metrics.** Business events are logged; add a per-request
+  summary (method, route template, status, duration) and latency/pool metrics.
+- **Platform admin surface.** Platform administration endpoints are out of the current
+  frontend contract; only the role + identity exist. No routine tenant access by design.
+- **`MEMBERSHIP_RENEWAL_CONFLICT`** code is defined and renewals are serialized with a
+  pessimistic lock; an explicit optimistic-conflict path is reserved but not surfaced.
+
+## Resolved (previously open)
+
+- **Module cycle `identity` ↔ `authorization`** — broken via the `UserDirectory` SPI (declared
+  in authorization, implemented by identity). The later `authorization` ↔ `organizations` edge
+  (role-assignment branch validation) was broken the same way with `BranchDirectory`. A
+  free-of-cycles ArchUnit rule now enforces this.
+- **Injected `Clock`** — `TimeConfig` provides a `Clock` bean (`systemUTC`); every service uses
+  it instead of `Instant.now()` / `LocalDate.now(zone)`. Pinned in `ClockInjectionTest`.
+- **Role assignment / revocation + last-owner protection** — implemented (`roles.assign`,
+  assignment endpoints, 409 `OWNER_REQUIRED` with owner-row locking).
+
+## Test coverage
+
+The current suite (102 tests) covers the critical path and the full §12 matrix: the
+`AccessService`/`AccessContext` evaluator, RLS fail-closed + WITH CHECK, cross-tenant writes,
+concurrent renewal, idempotency 409, per-module negative auth, acyclic ArchUnit module
+boundaries, multi-role scoping, revocation on an active session, role assignment + last-owner
+protection, injected-clock timestamp/timezone derivation, forced transaction rollback,
+migration upgrade with existing data, input/money validation, mass-assignment resistance,
+audit atomicity, log redaction, the Flutter wire contract and the generated OpenAPI document.
+The one remaining item (API path versioning) is a product decision, not a test gap — see
+"Still open" in [testing](operations/testing.md).
+
+## Environment notes
+
+- Requires Docker Engine whose API supports `1.44`+. `build.gradle` pins `api.version=1.44`
+  and auto-detects the Docker Desktop/Colima socket so Testcontainers works on Docker 29+.

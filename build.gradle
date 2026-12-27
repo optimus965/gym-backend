@@ -1,0 +1,93 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.4.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.gymdesk'
+version = '0.1.0'
+
+// Newer Testcontainers (and its docker-java) negotiates with recent Docker Engines
+// (29+, whose minimum API version is above the older docker-java default).
+ext['testcontainers.version'] = '1.21.3'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Web / API
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // Generated OpenAPI spec at /v3/api-docs (CLAUDE.md §9). The -api artifact exposes the
+    // machine-readable contract only (no Swagger UI), keeping the runtime surface minimal.
+    // Pinned explicitly (not in the Spring Boot BOM); 2.7.x targets Spring Boot 3.4.
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:2.7.0'
+
+    // Security: resource server validates JWTs; oauth2-jose provides the encoder we
+    // use to mint tokens at /auth/login (swap for an external OIDC provider later).
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+
+    // Persistence
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.flywaydb:flyway-core'
+    implementation 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
+
+    // Operability. Micrometer Observation + Actuator are in; wiring an OTLP/Zipkin
+    // exporter (tracing bridge) is a documented follow-up that needs a collector.
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    // AOP for the tenant-context / RLS boundary aspect
+    implementation 'org.springframework.boot:spring-boot-starter-aop'
+
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    // Tests
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation 'org.testcontainers:junit-jupiter'
+    testImplementation 'org.testcontainers:postgresql'
+    // Module-boundary enforcement (CLAUDE.md §3, §12). Pinned explicitly (not in the
+    // Spring Boot BOM). Verified against the actual package structure, not an idealised one.
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.3.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat 'full'
+    }
+    // Help Testcontainers find Docker when DOCKER_HOST is unset and the daemon is not at
+    // the default /var/run/docker.sock (e.g. Docker Desktop / Colima on macOS). On CI with
+    // the standard socket this branch is skipped and defaults apply.
+    if (!System.getenv('DOCKER_HOST')) {
+        def candidates = [
+                "${System.getProperty('user.home')}/.docker/run/docker.sock",
+                "${System.getProperty('user.home')}/.colima/default/docker.sock",
+                "${System.getProperty('user.home')}/.rd/docker.sock"
+        ]
+        def sock = candidates.find { file(it).exists() }
+        if (sock) {
+            environment 'DOCKER_HOST', "unix://${sock}"
+            environment 'TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE', '/var/run/docker.sock'
+        }
+    }
+    // Pin a Docker Engine API version within the daemon's supported range. Recent Docker
+    // Engines (29+) raised the minimum API version above the docker-java default, which
+    // otherwise fails client negotiation with HTTP 400. docker-java reads the `api.version`
+    // config key from system properties. Harmless on older engines.
+    systemProperty 'api.version', '1.44'
+    if (!System.getenv('DOCKER_API_VERSION')) {
+        environment 'DOCKER_API_VERSION', '1.44'
+    }
+}

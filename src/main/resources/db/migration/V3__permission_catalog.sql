@@ -1,0 +1,32 @@
+-- The permission catalog (resource.action). This is the authoritative, version
+-- controlled registry mirrored by the client's permissions.dart. Adding a new
+-- permission here does NOT auto-grant it to any existing custom role.
+INSERT INTO permissions (key, label, category) VALUES
+    ('members.read',                 'View members',             'Members'),
+    ('members.create',               'Add members',              'Members'),
+    ('members.update',               'Edit members',             'Members'),
+    ('members.archive',              'Archive members',          'Members'),
+    ('memberships.read',             'View memberships',         'Memberships'),
+    ('memberships.create',           'Create memberships',       'Memberships'),
+    ('memberships.renew',            'Renew memberships',        'Memberships'),
+    ('payments.read',                'View payments',            'Payments'),
+    ('payments.record',              'Record payments',          'Payments'),
+    ('payments.correct',             'Correct payments',         'Payments'),
+    ('dues.read',                    'View dues',                'Payments'),
+    ('attendance.read',              'View attendance',          'Attendance'),
+    ('attendance.record',            'Record attendance',        'Attendance'),
+    ('attendance.self',              'Self check-in',            'Attendance'),
+    ('plans.read',                   'View plans',               'Plans'),
+    ('plans.manage',                 'Manage plans',             'Plans'),
+    ('reports.view',                 'View reports',             'Reports'),
+    ('staff.manage',                 'Manage staff',             'Administration'),
+    ('roles.read',                   'View roles',               'Administration'),
+    ('roles.manage',                 'Manage custom roles',      'Administration'),
+    ('branches.manage',              'Manage branches',          'Administration'),
+    ('settings.manage',              'Manage settings',          'Administration'),
+    ('self.profile.read',            'View own profile',         'My account'),
+    ('self.membership.read',         'View own membership',      'My account'),
+    ('self.payments.read',           'View own payments',        'My account'),
+    ('self.attendance.read',         'View own attendance',      'My account'),
+    ('platform.organizations.manage','Manage organizations',     'Platform'),
+    ('platform.settings.manage',     'Manage platform settings', 'Platform');

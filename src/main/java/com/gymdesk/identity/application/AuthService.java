@@ -2,75 +2,52 @@ package com.gymdesk.identity.application;
 
 import com.gymdesk.authorization.api.RoleAssignmentDto;
 import com.gymdesk.authorization.application.AccessService;
-import com.gymdesk.identity.api.LoginResponse;
 import com.gymdesk.identity.api.MeResponse;
 import com.gymdesk.identity.api.UserDto;
 import com.gymdesk.identity.domain.UserEntity;
 import com.gymdesk.identity.domain.UserRepository;
-import com.gymdesk.shared.config.AppProperties;
-import com.gymdesk.shared.error.ApiException;
-import com.gymdesk.shared.error.ErrorCode;
-import com.gymdesk.security.TokenService;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Sign-in / session use cases.
+ * Session use cases for an already-authenticated caller.
  *
- * <p><strong>Demo authentication.</strong> When {@code app.security.demo-accept-any-password}
- * is true, any password is accepted for a known account; this is NOT real
- * authentication and must be replaced (external OIDC, or a real credential flow)
- * before production. Token minting is isolated in {@link TokenService} so the
- * swap does not ripple through the app. Failures are deliberately generic to
- * avoid account enumeration.
+ * <p>Authentication itself is delegated to AWS Cognito (the backend is a pure OAuth2
+ * Resource Server); there is no password or token issuance here. The only session
+ * endpoint is {@code /me}, which reports the caller's account and scoped grants.
  */
 @Service
 public class AuthService {
 
-    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
-
     private final UserRepository users;
     private final AccessService access;
-    private final TokenService tokens;
-    private final AppProperties props;
 
-    public AuthService(UserRepository users, AccessService access,
-                       TokenService tokens, AppProperties props) {
+    public AuthService(UserRepository users, AccessService access) {
         this.users = users;
         this.access = access;
-        this.tokens = tokens;
-        this.props = props;
     }
 
+    /**
+     * The current session. A provisioned account returns its stored profile and every
+     * scoped grant it holds. A caller authenticated by Cognito but not yet onboarded
+     * (no account row) returns a profile synthesised from the validated token claims and
+     * an empty grant list, so the client can route into onboarding ({@code POST /orgs})
+     * without a spurious error.
+     */
     @Transactional(readOnly = true)
-    public LoginResponse login(String email, String password) {
-        UserEntity user = users.findByEmailIgnoreCase(email).orElse(null);
-        if (user == null || !passwordAccepted(password)) {
-            // Uniform failure; never reveal whether the email exists.
-            log.info("event=auth.login.failed outcome=denied");
-            throw new ApiException(ErrorCode.UNAUTHENTICATED, "Invalid email or password");
+    public MeResponse me(String userId, String tokenEmail, String tokenDisplayName) {
+        UserEntity user = users.findById(userId).orElse(null);
+        if (user == null) {
+            UserDto unprovisioned = new UserDto(
+                    userId,
+                    tokenDisplayName != null ? tokenDisplayName : "",
+                    tokenEmail != null ? tokenEmail : "",
+                    false,
+                    null);
+            return new MeResponse(unprovisioned, List.of());
         }
-        var minted = tokens.mint(user.getId(), user.getEmail(), user.isPlatformAdmin());
-        log.info("event=auth.login.succeeded outcome=success");
-        return new LoginResponse(UserDto.from(user), minted.token());
-    }
-
-    @Transactional(readOnly = true)
-    public MeResponse me(String userId) {
-        UserEntity user = users.findById(userId)
-                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED, "Unknown account"));
         List<RoleAssignmentDto> grants = access.assignmentsForUser(userId);
         return new MeResponse(UserDto.from(user), grants);
-    }
-
-    private boolean passwordAccepted(String password) {
-        if (props.security().demoAcceptAnyPassword()) {
-            return password != null && !password.isBlank();
-        }
-        // Real credential verification is intentionally not implemented in the demo.
-        throw new ApiException(ErrorCode.UNEXPECTED, "Password authentication is not configured");
     }
 }

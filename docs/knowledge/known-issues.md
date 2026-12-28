@@ -14,26 +14,32 @@ before acting on any of them (they change approved scope or a published contract
    to the published Flutter contract and needs a coordinated client change. The generated
    OpenAPI document (`/v3/api-docs`) now makes the current contract explicit. Decide: version
    now (before more clients ship) or stay unversioned for the demo.
-2. **Authentication productionization.** Demo login accepts any password
-   (`demo-accept-any-password=true`) and mints HS256 tokens with a dev secret. Decide the real
-   approach: external OIDC/IdP vs a self-hosted credential flow; symmetric vs asymmetric
-   signing; refresh/rotation/revocation policy. See [ADR-0002](decisions/ADR-0002-auth.md).
-3. **Unpaid-dues activation policy default** (`duesPolicyIsProvisional=true`). Whether a new
+2. **Unpaid-dues activation policy default** (`duesPolicyIsProvisional=true`). Whether a new
    member with outstanding dues counts as active is exposed per-gym and not hardcoded; the
    sensible global default for a new org is still your call.
-4. **Dedicated ownership-transfer endpoint?** Transfer is currently implicit (assign Gym Owner
+3. **Dedicated ownership-transfer endpoint?** Transfer is currently implicit (assign Gym Owner
    to another user, then revoke the old owner — the last-owner guard permits this safely). A
    single atomic "transfer ownership" operation is an optional refinement — build it only if
    the product wants one explicit action.
 
+_Resolved: authentication productionization — decided AWS Cognito (OIDC),
+[ADR-0005](decisions/ADR-0005-cognito-auth.md). Self-service onboarding (create org + first
+branch + atomic owner grant) is now implemented, see [onboarding](features/onboarding.md)._
+
 ## Pre-production hardening (work understood; no decision needed)
 
-- **Disable demo auth + set real secrets.** Turn off `demo-accept-any-password` and override
-  `JWT_SECRET` (and issuer/audience) in every non-local environment before release.
-- **Refresh-token / revocation flow.** `/auth/logout` is a client-side token discard today;
-  add rotation/revocation once the auth approach above is chosen.
-- **Rate limiting** on auth and sensitive/expensive endpoints is not yet implemented
-  (CLAUDE.md §7).
+- **Provision the Cognito user pool + AWS infra.** The app validates `COGNITO_ISSUER_URI`
+  tokens and fails fast without it; create the pool + app client (PKCE, no secret), set the
+  env vars, and build the deploy (container, RDS with the restricted RLS role, secrets in SSM
+  Parameter Store). Refresh-token rotation/revocation is handled by Cognito; `/auth/logout` is a
+  client-side token discard. Deploy target is a single EC2 instance via SSM — see
+  [deployment](operations/deployment.md).
+- **TLS termination.** The EC2 deploy serves HTTP on 8080 to start. Before real go-live, front
+  it with Caddy/nginx + a domain (automatic HTTPS) or an ALB/CloudFront (CLAUDE.md §7).
+- **Rate limiting** on sensitive/expensive endpoints is not yet implemented (CLAUDE.md §7).
+- **Deferred onboarding slices:** staff invitations, member join-codes / QR, resumable
+  multi-step wizard state, explicit ownership-transfer endpoint. See
+  [onboarding](features/onboarding.md).
 
 ## Deferred engineering (roadmap)
 
@@ -60,7 +66,8 @@ before acting on any of them (they change approved scope or a published contract
 
 ## Test coverage
 
-The current suite (102 tests) covers the critical path and the full §12 matrix: the
+The current suite (104 tests) covers the critical path and the full §12 matrix, plus
+self-service onboarding (`OnboardingTest`): the
 `AccessService`/`AccessContext` evaluator, RLS fail-closed + WITH CHECK, cross-tenant writes,
 concurrent renewal, idempotency 409, per-module negative auth, acyclic ArchUnit module
 boundaries, multi-role scoping, revocation on an active session, role assignment + last-owner

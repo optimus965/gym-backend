@@ -24,6 +24,14 @@ public class BranchEntity {
 
     protected BranchEntity() {}
 
+    /** Creates a new branch of an organization. */
+    public BranchEntity(String id, String organizationId, String name, String city) {
+        this.id = id;
+        this.organizationId = organizationId;
+        this.name = name;
+        this.city = city == null ? "" : city;
+    }
+
     public String getId() {
         return id;
     }

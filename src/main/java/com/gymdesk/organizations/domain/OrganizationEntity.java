@@ -24,6 +24,13 @@ public class OrganizationEntity {
 
     protected OrganizationEntity() {}
 
+    /** Creates a new organization with its onboarding settings. */
+    public OrganizationEntity(String id, String name, GymSettings settings) {
+        this.id = id;
+        this.name = name;
+        this.settings = settings;
+    }
+
     public String getId() {
         return id;
     }

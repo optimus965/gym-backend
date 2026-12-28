@@ -45,8 +45,8 @@ class RevocationTest extends AbstractApiTest {
         grants.save(new UserRoleEntity(GRANT_ID, USER_ID, "role.default.receptionist",
                 "org.iron", "branch.iron.central"));
 
-        // Token minted while the grant is live.
-        String token = login(EMAIL);
+        // Token minted (subject = the seeded user id) while the grant is live.
+        String token = com.gymdesk.support.TestJwt.mint(USER_ID, EMAIL, "Revoke Test");
         assertThat(get("/orgs/org.iron/members", token).getStatusCode())
                 .as("allowed while the grant exists")
                 .isEqualTo(HttpStatus.OK);

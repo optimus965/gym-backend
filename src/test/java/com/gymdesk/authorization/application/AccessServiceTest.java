@@ -9,8 +9,6 @@ import com.gymdesk.authorization.domain.RoleJpaRepository;
 import com.gymdesk.authorization.domain.UserRoleEntity;
 import com.gymdesk.authorization.domain.UserRoleJpaRepository;
 import com.gymdesk.security.CurrentUser;
-import com.gymdesk.shared.error.ApiException;
-import com.gymdesk.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -70,16 +68,23 @@ class AccessServiceTest {
         when(roles.findAllById(org.mockito.ArgumentMatchers.anySet())).thenReturn(roleList);
     }
 
-    // --- unknown user ------------------------------------------------------
+    // --- not-yet-onboarded user --------------------------------------------
 
     @Test
-    @DisplayName("an unknown user id is rejected as unauthenticated, not silently empty")
-    void unknownUserRejected() {
+    @DisplayName("an authenticated user with no account row yields an empty, deny-by-default context")
+    void unprovisionedUserGetsEmptyContext() {
+        // A valid Cognito token whose subject has not onboarded yet (no user row, no grants):
+        // not an authentication failure — just no membership, no permissions, no platform admin.
         when(users.find(USER)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.forUserInOrg(USER, ORG))
-                .isInstanceOf(ApiException.class)
-                .extracting(e -> ((ApiException) e).code())
-                .isEqualTo(ErrorCode.UNAUTHENTICATED);
+        when(assignments.findByUserId(USER)).thenReturn(List.of());
+        when(roles.findAllById(org.mockito.ArgumentMatchers.anySet())).thenReturn(List.of());
+
+        AccessContext ctx = service.forUserInOrg(USER, ORG);
+
+        assertThat(ctx.isPlatformAdmin()).isFalse();
+        assertThat(ctx.can("members.read")).isFalse();
+        assertThatThrownBy(ctx::requireOrgMembership)
+                .isInstanceOf(com.gymdesk.shared.error.AccessDeniedAppException.class);
     }
 
     // --- org-wide owner ----------------------------------------------------

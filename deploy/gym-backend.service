@@ -1,0 +1,27 @@
+[Unit]
+# Gym backend running as a single Docker container, managed by systemd so it survives reboots
+# and so deploy.sh can `systemctl restart` it onto a freshly pulled image. Installed once at
+# instance launch (see docs/knowledge/operations/deployment.md); deploy.sh is shipped per-deploy.
+Description=Gym backend (Spring Boot container)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+# IMAGE=<ecr-ref> is (re)written by deploy.sh before each restart.
+EnvironmentFile=/etc/gym-backend/image.env
+Restart=always
+RestartSec=5
+# Give Spring's graceful shutdown (server.shutdown: graceful) time to drain on stop.
+TimeoutStopSec=40
+# Run in the foreground (no -d) so systemd tracks the real container lifecycle.
+ExecStartPre=-/usr/bin/docker rm -f gym-backend
+ExecStart=/usr/bin/docker run --rm --name gym-backend \
+  -p 8080:8080 \
+  --env-file /etc/gym-backend/app.env \
+  ${IMAGE}
+# SIGTERM -> Spring graceful shutdown inside the container.
+ExecStop=/usr/bin/docker stop gym-backend
+
+[Install]
+WantedBy=multi-user.target

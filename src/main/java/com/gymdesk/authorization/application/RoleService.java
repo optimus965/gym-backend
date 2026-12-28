@@ -167,6 +167,30 @@ public class RoleService {
         log.info("event=authorization.role.deleted organizationId={} outcome=success", role.getOrganizationId());
     }
 
+    // --- Onboarding bootstrap -------------------------------------------------
+
+    /**
+     * Grants the founding owner the protected Gym Owner role, organization-wide, for a
+     * newly created organization.
+     *
+     * <p>Unlike {@link #assign}, this is NOT a delegated grant: a self-onboarding user holds
+     * no prior permissions, so the anti-escalation and {@code roles.assign} checks cannot and
+     * must not apply — they would make self-service onboarding impossible. It is therefore
+     * deliberately unchecked and must be called ONLY from the atomic org-creation use case,
+     * for an organization the same transaction just created (never from a request-driven
+     * assignment path). Runs {@code MANDATORY} so it commits atomically with that org.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void bootstrapOrganizationOwner(String userId, String organizationId) {
+        UserRoleEntity grant = new UserRoleEntity(
+                "ur." + UUID.randomUUID(), userId, OWNER_ROLE_ID, organizationId, null);
+        assignments.save(grant);
+        audit.record(userId, "organization.owner.bootstrapped", "user_role", grant.getId(),
+                organizationId, null, "role=" + OWNER_ROLE_ID + " subject=" + userId, "success");
+        log.info("event=authorization.assignment.changed operation=bootstrap organizationId={} outcome=success",
+                organizationId);
+    }
+
     // --- Role assignment (grant authorization) -------------------------------
 
     /** Scoped assignments within the organization. Requires permission to view roles. */

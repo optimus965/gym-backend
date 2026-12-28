@@ -36,11 +36,8 @@ class GymApiIntegrationTest extends AbstractPostgresTest {
 
     // --- helpers -----------------------------------------------------------
 
-    private String login(String email) throws Exception {
-        ResponseEntity<String> res = rest.postForEntity("/auth/login",
-                json("{\"email\":\"" + email + "\",\"password\":\"any\"}"), String.class);
-        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return mapper.readTree(res.getBody()).get("token").asText();
+    private String login(String email) {
+        return com.gymdesk.support.TestJwt.loginToken(email);
     }
 
     private HttpEntity<String> json(String body) {

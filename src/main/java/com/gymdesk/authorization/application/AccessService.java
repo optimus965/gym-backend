@@ -6,8 +6,6 @@ import com.gymdesk.authorization.domain.UserRoleEntity;
 import com.gymdesk.authorization.domain.RoleJpaRepository;
 import com.gymdesk.authorization.domain.UserRoleJpaRepository;
 import com.gymdesk.security.CurrentUser;
-import com.gymdesk.shared.error.ApiException;
-import com.gymdesk.shared.error.ErrorCode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -71,8 +69,12 @@ public class AccessService {
 
     @Transactional(readOnly = true)
     public AccessContext forUserInOrg(String userId, String organizationId) {
-        UserDirectory.UserIdentity user = users.find(userId)
-                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED, "Unknown account"));
+        // A valid token may belong to a Cognito-authenticated user who has not onboarded yet
+        // (no account row). That is not an authentication failure: they simply hold no grants,
+        // so every scoped check denies by default (403), while /me and onboarding still work.
+        UserDirectory.UserIdentity user = users.find(userId).orElse(null);
+        String linkedMemberId = user != null ? user.linkedMemberId() : null;
+        boolean platformAdmin = user != null && user.platformAdmin();
         List<UserRoleEntity> userAssignments = assignments.findByUserId(userId);
         Map<String, RoleEntity> rolesById = loadRoles(userAssignments);
 
@@ -105,7 +107,7 @@ public class AccessService {
             }
         }
 
-        return new AccessContext(userId, user.linkedMemberId(), user.platformAdmin(), organizationId,
+        return new AccessContext(userId, linkedMemberId, platformAdmin, organizationId,
                 orgMember, permissions, memberScope, orgWideReach, grantedBranchIds);
     }
 

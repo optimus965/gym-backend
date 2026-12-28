@@ -100,12 +100,8 @@ class ConcurrentRenewalTest extends AbstractPostgresTest {
 
     // --- helpers -----------------------------------------------------------
 
-    private String login(String email) throws Exception {
-        HttpHeaders h = new HttpHeaders();
-        h.setContentType(MediaType.APPLICATION_JSON);
-        ResponseEntity<String> res = rest.postForEntity("/auth/login",
-                new HttpEntity<>("{\"email\":\"" + email + "\",\"password\":\"any\"}", h), String.class);
-        return mapper.readTree(res.getBody()).get("token").asText();
+    private String login(String email) {
+        return com.gymdesk.support.TestJwt.loginToken(email);
     }
 
     private ResponseEntity<String> get(String url, String token) {

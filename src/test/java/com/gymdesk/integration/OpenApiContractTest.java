@@ -37,7 +37,8 @@ class OpenApiContractTest extends AbstractApiTest {
         assertThat(doc.get("openapi").asText()).startsWith("3.");
 
         JsonNode paths = doc.get("paths");
-        assertThat(paths.has("/auth/login")).as("login path").isTrue();
+        assertThat(paths.has("/orgs")).as("onboarding (create organization) path").isTrue();
+        assertThat(paths.has("/me")).as("session path").isTrue();
         assertThat(paths.has("/orgs/{orgId}/members")).as("members path").isTrue();
         assertThat(paths.has("/orgs/{orgId}/assignments")).as("assignments path").isTrue();
         assertThat(paths.has("/assignments/{id}")).as("revoke path").isTrue();

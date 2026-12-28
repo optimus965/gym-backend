@@ -23,16 +23,12 @@ class ApiContractTest extends AbstractApiTest {
     }
 
     @Test
-    @DisplayName("login and /me keep their user + scoped-assignment shape")
+    @DisplayName("/me keeps its user + scoped-assignment shape")
     void identityContract() throws Exception {
-        JsonNode login = body(rest.postForEntity("/auth/login",
-                entity(null, "{\"email\":\"owner@demo.gymdesk\",\"password\":\"any\"}"), String.class));
-        assertHas(login, "user", "token");
-        assertHas(login.get("user"), "id", "displayName", "email", "isPlatformAdmin", "linkedMemberId");
-
-        String owner = login.get("token").asText();
+        String owner = login("owner@demo.gymdesk");
         JsonNode me = body(get("/me", owner));
         assertHas(me, "user", "assignments");
+        assertHas(me.get("user"), "id", "displayName", "email", "isPlatformAdmin", "linkedMemberId");
         JsonNode assignment = me.get("assignments").get(0);
         assertHas(assignment, "userId", "roleId", "scope");
         assertHas(assignment.get("scope"), "organizationId", "branchId");

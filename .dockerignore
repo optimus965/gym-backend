@@ -1,0 +1,22 @@
+# Keep the build context small and never ship local/secret files into the image.
+.git
+.gitignore
+.github
+.gradle
+# Exclude build outputs from the context, except the packaged jar the image needs.
+build
+!build/libs
+!build/libs/*.jar
+*.log
+
+# Local secrets / env — must never enter an image layer.
+.env
+docs
+*.md
+!README.md
+
+# IDE / OS noise
+.idea
+.vscode
+*.iml
+.DS_Store

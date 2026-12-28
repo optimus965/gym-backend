@@ -1,5 +1,6 @@
 package com.gymdesk.support;
 
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -9,7 +10,12 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * constraints and Flyway behave exactly as in production. Flyway connects as the
  * container superuser (migration role); the application connects as the restricted
  * {@code gym_app} role created by the migrations, so row-level security is exercised too.
+ *
+ * <p>{@link TestSecurityConfig} is imported here (inherited by every subclass) so the
+ * OAuth2 Resource Server validates the locally-signed {@link TestJwt} tokens instead of
+ * needing a live Cognito pool.
  */
+@Import(TestSecurityConfig.class)
 public abstract class AbstractPostgresTest {
 
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")

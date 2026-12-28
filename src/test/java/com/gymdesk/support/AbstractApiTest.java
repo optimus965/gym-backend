@@ -27,13 +27,13 @@ public abstract class AbstractApiTest extends AbstractPostgresTest {
     @Autowired
     protected ObjectMapper mapper;
 
-    /** Logs a known demo account in (demo accepts any non-blank password) and returns its JWT. */
-    protected String login(String email) throws Exception {
-        HttpHeaders h = new HttpHeaders();
-        h.setContentType(MediaType.APPLICATION_JSON);
-        ResponseEntity<String> res = rest.postForEntity("/auth/login",
-                new HttpEntity<>("{\"email\":\"" + email + "\",\"password\":\"any\"}", h), String.class);
-        return mapper.readTree(res.getBody()).get("token").asText();
+    /**
+     * A valid bearer token for a seeded demo account. Authentication is delegated to
+     * Cognito in production; tests mint a locally-signed Cognito-shaped token whose subject
+     * matches the seeded user id (email {@code owner@demo.gymdesk} → {@code user.owner}).
+     */
+    protected String login(String email) {
+        return TestJwt.loginToken(email);
     }
 
     protected ResponseEntity<String> get(String url, String token) {

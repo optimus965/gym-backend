@@ -9,17 +9,41 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads the authenticated identity from the security context. The user id is the
- * validated JWT subject; it is the only identity the server trusts. Effective
- * permissions and scope are resolved separately from authoritative state.
+ * validated Cognito token subject ({@code sub}); it is the only identity the server
+ * trusts. Effective permissions and scope are resolved separately from authoritative
+ * state, never from token claims.
+ *
+ * <p>The profile claims ({@link #email()}, {@link #displayName()}) are advisory: they
+ * seed the user record at onboarding when present, but are not required and are never
+ * used for authorization.
  */
 @Component
 public class CurrentUser {
 
-    /** The authenticated user id (JWT subject), or throws 401 if unauthenticated. */
+    /** The authenticated user id (Cognito {@code sub}), or throws 401 if unauthenticated. */
     public String requireUserId() {
+        return requireJwt().getSubject();
+    }
+
+    /** The {@code email} claim if the token carries one (id tokens do), else {@code null}. */
+    public String email() {
+        return requireJwt().getClaimAsString("email");
+    }
+
+    /**
+     * A human-readable name from the token, trying {@code name} then Cognito's
+     * {@code cognito:username}, else {@code null}.
+     */
+    public String displayName() {
+        Jwt jwt = requireJwt();
+        String name = jwt.getClaimAsString("name");
+        return name != null ? name : jwt.getClaimAsString("cognito:username");
+    }
+
+    private Jwt requireJwt() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {
-            return jwt.getSubject();
+            return jwt;
         }
         throw new ApiException(ErrorCode.UNAUTHENTICATED, "Authentication required");
     }

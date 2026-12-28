@@ -30,6 +30,16 @@ public class GymSettings {
 
     public GymSettings() {}
 
+    /**
+     * Settings for a newly created organization: currency and timezone are fixed at
+     * onboarding (organization invariants), the policy fields take their sensible
+     * defaults and can be changed later via {@link #update}.
+     */
+    public GymSettings(String currencyCode, String timezone) {
+        this.currencyCode = currencyCode;
+        this.timezone = timezone;
+    }
+
     public String getAttendancePolicy() {
         return attendancePolicy;
     }

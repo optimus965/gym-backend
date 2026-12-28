@@ -74,12 +74,16 @@ Two PostgreSQL roles, by design (see
   **no** `BYPASSRLS`. The application connects as this role, so every statement is filtered
   by the RLS policies.
 
-## Authentication (demo)
+## Authentication (AWS Cognito, OIDC)
 
-`/auth/login` accepts any password for a known account and returns a signed JWT (HS256).
-This is **demo authentication**, isolated in `TokenService` + `SecurityConfig` so it can be
-replaced by an external OIDC provider without touching controllers. Set
-`app.security.demo-accept-any-password=false` and wire a real flow before production.
+The backend is a pure OAuth2 **Resource Server**: it validates AWS Cognito JWTs against the
+user-pool JWKS (issuer + expiry + app-client audience) and issues no tokens. Sign-in, refresh
+and revocation live at Cognito; the mobile client uses Authorization Code + PKCE. The Cognito
+`sub` is the global user id. A brand-new authenticated user self-onboards via `POST /orgs`
+(creates their organization + first branch and becomes its owner, atomically). Requires
+`COGNITO_ISSUER_URI` (+ `COGNITO_CLIENT_ID`); the app fails fast without the issuer. Tests use
+locally-signed tokens (`TestJwt`) so no live pool is needed. See
+`docs/knowledge/decisions/ADR-0005-cognito-auth.md`.
 
 ## Configuration
 
@@ -88,5 +92,5 @@ Key properties (env overrides in brackets) — see `src/main/resources/applicati
 
 - `APP_DB_URL` / `APP_DB_USER` / `APP_DB_PASSWORD` — runtime datasource (restricted role)
 - `MIGRATION_DB_URL` / `MIGRATION_DB_USER` / `MIGRATION_DB_PASSWORD` — Flyway datasource
-- `JWT_SECRET` (**must** be overridden outside local), `JWT_ISSUER`, `JWT_TTL_MINUTES`
-- `AUTH_DEMO_ANY_PASSWORD`
+- `COGNITO_ISSUER_URI` (**required**; `https://cognito-idp.<region>.amazonaws.com/<userPoolId>`)
+- `COGNITO_CLIENT_ID` (app client id; validated as the token audience)

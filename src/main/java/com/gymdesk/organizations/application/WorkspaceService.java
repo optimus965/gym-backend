@@ -3,14 +3,17 @@ package com.gymdesk.organizations.application;
 import com.gymdesk.authorization.application.AccessContext;
 import com.gymdesk.authorization.application.AccessService;
 import com.gymdesk.organizations.api.BranchDto;
+import com.gymdesk.organizations.api.CreateBranchRequest;
 import com.gymdesk.organizations.api.OrganizationDto;
 import com.gymdesk.organizations.api.UpdateSettingsRequest;
+import com.gymdesk.organizations.domain.BranchEntity;
 import com.gymdesk.organizations.domain.BranchJpaRepository;
 import com.gymdesk.organizations.domain.OrganizationEntity;
 import com.gymdesk.organizations.domain.OrganizationJpaRepository;
 import com.gymdesk.shared.error.NotFoundException;
 import com.gymdesk.tenant.TenantSession;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -49,6 +52,19 @@ public class WorkspaceService {
         return branches.findByOrganizationIdOrderByName(organizationId).stream()
                 .map(BranchDto::from)
                 .toList();
+    }
+
+    @Transactional
+    public BranchDto createBranch(String organizationId, CreateBranchRequest request) {
+        AccessContext ctx = access.forCurrentUserInOrg(organizationId);
+        ctx.require("branches.manage");
+        tenant.bind(organizationId);
+        loadOrg(organizationId); // 404 if the organization does not exist (RLS-scoped)
+        BranchEntity branch = new BranchEntity("branch." + UUID.randomUUID(), organizationId,
+                request.name().trim(), request.city());
+        branches.save(branch);
+        log.info("event=branch.created organizationId={} outcome=success", organizationId);
+        return BranchDto.from(branch);
     }
 
     @Transactional

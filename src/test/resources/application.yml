@@ -14,11 +14,12 @@ spring:
 
 app:
   security:
-    jwt:
-      secret: test-only-secret-0123456789-abcdefghijklmnopqrstuvwxyz
-      issuer: gym-backend-test
-      ttl-minutes: 60
-    demo-accept-any-password: true
+    # Tests validate locally-signed tokens via TestSecurityConfig (the production Cognito
+    # decoder is @Profile("!test")), so these values are not used to decode. Kept so the
+    # app.security.cognito binding resolves.
+    cognito:
+      issuer-uri: https://test.issuer.gymdesk
+      client-id: test-client
   tenant:
     default-currency: INR
     default-timezone: Asia/Kolkata

@@ -40,19 +40,19 @@ server:
   error:
     include-stacktrace: never
     include-message: never
+  # Finish in-flight requests on SIGTERM (container stop / rolling deploy) before exit.
+  shutdown: graceful
 
 app:
   security:
-    jwt:
-      # HS256 secret. MUST be overridden in every non-local environment.
-      # Token issuance is isolated in TokenService so this can be replaced by an
-      # external OIDC provider (issuer-uri) with no change to controllers.
-      secret: ${JWT_SECRET:dev-only-insecure-secret-change-me-0123456789abcdef}
-      issuer: ${JWT_ISSUER:gym-backend}
-      ttl-minutes: ${JWT_TTL_MINUTES:720}
-    # Demo authentication: any password is accepted for a known account.
-    # Set false (and wire a real credential/OIDC flow) before production.
-    demo-accept-any-password: ${AUTH_DEMO_ANY_PASSWORD:true}
+    # AWS Cognito (OIDC). The backend is a pure OAuth2 Resource Server: it validates
+    # Cognito-issued JWTs against the pool JWKS (discovered from the issuer URI) and never
+    # issues tokens. Sign-in, refresh and revocation live at Cognito. Both values MUST be
+    # provided in every deployed environment; the app fails fast at startup if the issuer
+    # is missing (see SecurityConfig#jwtDecoder).
+    cognito:
+      issuer-uri: ${COGNITO_ISSUER_URI:https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_UEtsbfthj}
+      client-id: ${COGNITO_CLIENT_ID:5imr0649ni9rqrtlqdsjk56d93}
   tenant:
     default-currency: INR
     default-timezone: Asia/Kolkata
@@ -88,3 +88,32 @@ spring:
 logging:
   level:
     com.gymdesk: DEBUG
+
+---
+# Production profile (SPRING_PROFILES_ACTIVE=prod). Everything secret/environment-specific
+# comes from env vars with NO insecure defaults, so a missing value fails fast rather than
+# silently using a dev value. The demo seed is never applied (migrations only, like the base).
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: ${APP_DB_URL}
+    username: ${APP_DB_USER}
+    password: ${APP_DB_PASSWORD}
+  flyway:
+    url: ${MIGRATION_DB_URL}
+    user: ${MIGRATION_DB_USER}
+    password: ${MIGRATION_DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+app:
+  security:
+    cognito:
+      # No default in prod: the deploy MUST supply the real pool, or startup fails.
+      issuer-uri: ${COGNITO_ISSUER_URI}
+      client-id: ${COGNITO_CLIENT_ID}
+logging:
+  level:
+    com.gymdesk: INFO

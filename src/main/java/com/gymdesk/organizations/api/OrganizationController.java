@@ -5,8 +5,11 @@ import com.gymdesk.plans.api.PlanDto;
 import com.gymdesk.plans.application.PlanService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,6 +43,12 @@ public class OrganizationController {
     @GetMapping("/branches")
     public List<BranchDto> branches(@PathVariable("orgId") String orgId) {
         return workspace.listBranches(orgId);
+    }
+
+    @PostMapping("/branches")
+    public ResponseEntity<BranchDto> createBranch(@PathVariable("orgId") String orgId,
+                                                  @Valid @RequestBody CreateBranchRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(workspace.createBranch(orgId, request));
     }
 
     @GetMapping("/plans")

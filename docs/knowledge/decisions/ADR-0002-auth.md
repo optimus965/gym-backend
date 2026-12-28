@@ -1,6 +1,8 @@
 # ADR-0002: Demo auth, OIDC-ready
 
-**Status: accepted (demo phase).**
+**Status: superseded by [ADR-0005](ADR-0005-cognito-auth.md) (2026-12-28).** The demo
+any-password login and HS256 `TokenService` described below have been removed; the backend
+now validates AWS Cognito tokens as a pure Resource Server. Kept for history.
 
 ## Context
 The Flutter client posts email+password to `/auth/login` and expects `{user, token}`.

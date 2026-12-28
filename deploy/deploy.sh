@@ -41,6 +41,11 @@ docker pull "$IMAGE"
 umask 077
 tmp_env="$(mktemp)"
 printf 'SPRING_PROFILES_ACTIVE=prod\n' > "$tmp_env"
+# Diagnostic (names only, never values): how many parameters the path returned.
+PARAM_NAMES=$(aws ssm get-parameters-by-path \
+  --path "$SSM_PREFIX" --recursive --with-decryption --region "$AWS_REGION" \
+  --query 'Parameters[].Name' --output text || true)
+echo "SSM path '$SSM_PREFIX' returned $(printf '%s\n' $PARAM_NAMES | grep -c . || true) parameter(s): $PARAM_NAMES"
 aws ssm get-parameters-by-path \
   --path "$SSM_PREFIX" \
   --recursive \
@@ -53,6 +58,7 @@ aws ssm get-parameters-by-path \
     done
 install -m 600 "$tmp_env" "$APP_ENV"
 rm -f "$tmp_env"
+echo "Env keys written: $(cut -d= -f1 "$APP_ENV" | paste -sd' ' -)"
 
 # 3. Record the image the unit should run, then restart onto it.
 printf 'IMAGE=%s\n' "$IMAGE" > "$IMAGE_ENV"

@@ -33,6 +33,33 @@ public class PlanEntity {
 
     protected PlanEntity() {}
 
+    /** Creates a new plan for an organization. New plans are active. */
+    public PlanEntity(String id, String organizationId, String name, int durationDays,
+                      long priceMinorUnits, String priceCurrency) {
+        this.id = id;
+        this.organizationId = organizationId;
+        this.name = name;
+        this.durationDays = durationDays;
+        this.priceMinorUnits = priceMinorUnits;
+        this.priceCurrency = priceCurrency;
+        this.active = true;
+    }
+
+    /**
+     * Applies an edit in place. Name, duration, price and the active flag are
+     * mutable; identity and owning organization are not. Callers persist the
+     * entity; existing membership terms are unaffected (they captured their own
+     * price and duration at creation).
+     */
+    public void update(String name, int durationDays, long priceMinorUnits,
+                       String priceCurrency, boolean active) {
+        this.name = name;
+        this.durationDays = durationDays;
+        this.priceMinorUnits = priceMinorUnits;
+        this.priceCurrency = priceCurrency;
+        this.active = active;
+    }
+
     public String getId() {
         return id;
     }

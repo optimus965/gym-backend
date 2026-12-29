@@ -1,7 +1,9 @@
 package com.gymdesk.organizations.api;
 
 import com.gymdesk.organizations.application.WorkspaceService;
+import com.gymdesk.plans.api.CreatePlanRequest;
 import com.gymdesk.plans.api.PlanDto;
+import com.gymdesk.plans.api.UpdatePlanRequest;
 import com.gymdesk.plans.application.PlanService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -55,5 +57,18 @@ public class OrganizationController {
     public List<PlanDto> plansList(@PathVariable("orgId") String orgId,
                                    @RequestParam(name = "activeOnly", defaultValue = "true") boolean activeOnly) {
         return plans.listPlans(orgId, activeOnly);
+    }
+
+    @PostMapping("/plans")
+    public ResponseEntity<PlanDto> createPlan(@PathVariable("orgId") String orgId,
+                                              @Valid @RequestBody CreatePlanRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(plans.createPlan(orgId, request));
+    }
+
+    @PutMapping("/plans/{planId}")
+    public PlanDto updatePlan(@PathVariable("orgId") String orgId,
+                              @PathVariable("planId") String planId,
+                              @Valid @RequestBody UpdatePlanRequest request) {
+        return plans.updatePlan(orgId, planId, request);
     }
 }

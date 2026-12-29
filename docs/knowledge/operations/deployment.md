@@ -78,6 +78,52 @@ systemctl enable gym-backend.service   # started for real by the first CI deploy
 `EC2_INSTANCE_ID` (add after the instance exists). DB + Cognito values live in SSM Parameter
 Store, not in GitHub.
 
+## First-deploy troubleshooting log (issues hit + fixes)
+Real problems encountered standing up the pipeline against AWS, in the order they surfaced. Each
+had to be fixed before the next became visible — the pipeline fails fast at each stage.
+
+1. **`Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity`**
+   (the deploy job's "Configure AWS credentials" step). This one error masked **four** distinct causes,
+   found one at a time:
+   - **Account id written with dashes** in the role trust policy's `Federated` principal
+     (`arn:aws:iam::6657-7763-9610:oidc-provider/...`). AWS account ids in an ARN must be the bare
+     12 digits (`665777639610`); the console *displays* them dashed but ARNs reject dashes.
+   - **`AWS_ROLE_ARN` secret value** couldn't be verified (masked). Set it to the exact ARN via
+     `gh secret set AWS_ROLE_ARN` using `printf '%s'` (no trailing newline) to rule out typos.
+   - **Root cause (the real one):** GitHub now embeds **immutable numeric ids** in the OIDC `sub`
+     claim — `repo:optimus965@87187748/gym-backend@1513667002:ref:refs/heads/main` — so the common
+     trust condition `sub = repo:owner/repo:*` never matches. Diagnosed by adding a temporary
+     workflow step that decodes and prints only the token's `iss`/`aud`/`sub` (never the token).
+   - **AWS now *requires*** a `:sub` or `:job_workflow_ref` condition scoped to the repo (it refuses
+     to save a GitHub-federated trust policy without one, and a pure `:repository` condition was
+     rejected). **Fix:** trust condition `StringEquals aud = sts.amazonaws.com` **plus**
+     `StringLike sub = "repo:optimus965@87187748/gym-backend@1513667002:*"` (the immutable-id form).
+   - Also verified: the OIDC identity provider `token.actions.githubusercontent.com` exists with
+     audience `sts.amazonaws.com`; the role exists with no path; only one GitHub role.
+
+2. **`AccessDeniedException ... not authorized to perform: ssm:GetParametersByPath`** (on the
+   instance, assumed-role `gym-ec2-instance`). The instance role was missing Parameter Store read.
+   **Fix:** inline policy `gymReadParams` allowing `ssm:GetParametersByPath`/`GetParameters`/
+   `GetParameter` on `arn:aws:ssm:ap-south-1:<acct>:parameter/gym-backend*` + `kms:Decrypt`
+   (condition `kms:ViaService = ssm.ap-south-1.amazonaws.com`). `AmazonSSMManagedInstanceCore` does
+   **not** grant `GetParametersByPath`.
+
+3. **`Could not resolve placeholder 'MIGRATION_DB_URL'`** — the container booted but had no config.
+   `deploy.sh`'s diagnostic showed `SSM path '/gym-backend' returned 0 parameter(s)`: the SSM
+   parameters had **not been created** (and must live in region `ap-south-1`, where the instance
+   queries). **Fix:** create the 8 `/gym-backend/*` parameters (see the SSM list above) in
+   `ap-south-1`. Prod profile has no defaults, so any missing var fails fast at startup.
+
+4. **Database name** — the RDS *endpoint host* (`database-1.<id>.ap-south-1.rds.amazonaws.com`) is
+   not the *database name*. The JDBC URL's trailing `/<db>` must name a database that exists; a
+   PostgreSQL RDS created with a blank "initial database name" only has `postgres`. Confirm via RDS
+   → Configuration → "DB name" and set the URL's trailing segment accordingly (or create the db).
+
+**Debugging aids used:** `gh` CLI to read run logs (`gh run view --job <id> --log`) and re-run jobs
+(`gh run rerun <id> --failed`); a temporary OIDC-claims debug step in the workflow; a names-only
+Parameter Store diagnostic in `deploy.sh` (`SSM path ... returned N parameter(s)` / `Env keys
+written: ...`). The debug step and extra diagnostics should be removed once the deploy is stable.
+
 ## TLS
 Not terminated yet: the instance serves HTTP on 8080 to start. Before real go-live, front it with
 **Caddy/nginx + a domain** (automatic HTTPS) on the same instance, or move behind an ALB/CloudFront.

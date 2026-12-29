@@ -1,6 +1,7 @@
 package com.gymdesk.identity.api;
 
 import com.gymdesk.identity.application.AuthService;
+import com.gymdesk.identity.application.StaffService;
 import com.gymdesk.security.CurrentUser;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,10 +17,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final StaffService staffService;
     private final CurrentUser currentUser;
 
-    public AuthController(AuthService authService, CurrentUser currentUser) {
+    public AuthController(AuthService authService, StaffService staffService, CurrentUser currentUser) {
         this.authService = authService;
+        this.staffService = staffService;
         this.currentUser = currentUser;
     }
 
@@ -32,6 +35,11 @@ public class AuthController {
 
     @GetMapping("/me")
     public MeResponse me() {
-        return authService.me(currentUser.requireUserId(), currentUser.email(), currentUser.displayName());
+        String userId = currentUser.requireUserId();
+        // Link any pending staff invitations for this verified email before reporting the
+        // session, so an invited person appears with their role on their first sign-in.
+        staffService.acceptPendingInvitations(
+                userId, currentUser.email(), currentUser.displayName(), currentUser.emailVerified());
+        return authService.me(userId, currentUser.email(), currentUser.displayName());
     }
 }

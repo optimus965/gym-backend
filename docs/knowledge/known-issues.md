@@ -36,6 +36,10 @@ branch + atomic owner grant) is now implemented, see [onboarding](features/onboa
   [deployment](operations/deployment.md).
 - **TLS termination.** The EC2 deploy serves HTTP on 8080 to start. Before real go-live, front
   it with Caddy/nginx + a domain (automatic HTTPS) or an ALB/CloudFront (CLAUDE.md §7).
+- **Remove temporary deploy diagnostics.** The CI/CD workflow has a temporary "Debug OIDC claims"
+  step and `deploy/deploy.sh` has names-only Parameter Store echo lines, added while debugging the
+  first deploy (see [deployment troubleshooting log](operations/deployment.md)). Remove both once
+  the deploy is stable.
 - **Rate limiting** on sensitive/expensive endpoints is not yet implemented (CLAUDE.md §7).
 - **Deferred onboarding slices:** staff invitations, member join-codes / QR, resumable
   multi-step wizard state, explicit ownership-transfer endpoint. See

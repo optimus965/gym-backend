@@ -71,6 +71,7 @@ public final class TestJwt {
                     .claim("client_id", CLIENT_ID)
                     .claim("token_use", "access")
                     .claim("email", email)
+                    .claim("email_verified", true)
                     .claim("name", name)
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plus(1, ChronoUnit.HOURS)))

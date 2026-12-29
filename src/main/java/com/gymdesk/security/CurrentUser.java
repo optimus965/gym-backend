@@ -31,6 +31,16 @@ public class CurrentUser {
     }
 
     /**
+     * Whether the token asserts the email is verified ({@code email_verified} claim, present on
+     * Cognito id tokens). Staff-invitation acceptance links a role only when this is true, so an
+     * unverified address can never claim someone else's invited role. Absent/false claim ⇒ false.
+     */
+    public boolean emailVerified() {
+        Object claim = requireJwt().getClaim("email_verified");
+        return Boolean.TRUE.equals(claim) || "true".equalsIgnoreCase(String.valueOf(claim));
+    }
+
+    /**
      * A human-readable name from the token, trying {@code name} then Cognito's
      * {@code cognito:username}, else {@code null}.
      */

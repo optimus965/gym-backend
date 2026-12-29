@@ -70,8 +70,9 @@ class MigrationUpgradeTest {
         // Sanity: the new permission does not exist yet at V4.
         assertThat(count("SELECT count(*) FROM permissions WHERE key = 'roles.assign'")).isZero();
 
-        // 3) Apply the next migration against the populated database.
-        Flyway flyway = flywayTo("latest");
+        // 3) Apply the next migration against the populated database. Targets V5 specifically
+        //    (not "latest") so this V4→V5 upgrade case stays pinned as later migrations are added.
+        Flyway flyway = flywayTo("5");
         flyway.migrate();
 
         // The upgrade ran as an upgrade, not a fresh install.

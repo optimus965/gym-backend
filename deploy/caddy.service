@@ -1,0 +1,29 @@
+[Unit]
+# Caddy as the public HTTPS entrypoint for gym-backend. Runs as a Docker container managed by
+# systemd so it survives reboots. Terminates TLS on 443 (automatic Let's Encrypt cert, stored in
+# the gym_caddy_data volume so it persists across restarts and avoids ACME rate limits) and
+# reverse-proxies to the app on localhost:8080. Installed/refreshed by deploy.sh each deploy.
+Description=Caddy HTTPS reverse proxy for gym-backend
+Requires=docker.service
+After=docker.service network-online.target gym-backend.service
+Wants=network-online.target
+
+[Service]
+# DOMAIN=<hostname> is (re)written by deploy.sh before each restart (see deploy.sh).
+EnvironmentFile=/etc/gym-backend/caddy.env
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+# --network host: Caddy binds host ports 80 + 443 directly and reaches the app on localhost:8080.
+ExecStartPre=-/usr/bin/docker rm -f gym-caddy
+ExecStart=/usr/bin/docker run --rm --name gym-caddy \
+  --network host \
+  -e DOMAIN=${DOMAIN} \
+  -v /etc/gym-backend/Caddyfile:/etc/caddy/Caddyfile:ro \
+  -v gym_caddy_data:/data \
+  -v gym_caddy_config:/config \
+  caddy:2
+ExecStop=/usr/bin/docker stop gym-caddy
+
+[Install]
+WantedBy=multi-user.target

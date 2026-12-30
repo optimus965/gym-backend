@@ -37,6 +37,10 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Behind the Caddy reverse proxy (TLS terminates there), honour its X-Forwarded-Proto/Host/For
+  # headers so the app knows requests arrived over HTTPS and sees the real client host/IP. Harmless
+  # in local/dev where no proxy sets these headers. See deploy/deploy.sh (Caddy setup).
+  forward-headers-strategy: framework
   error:
     include-stacktrace: never
     include-message: never

@@ -124,11 +124,33 @@ had to be fixed before the next became visible — the pipeline fails fast at ea
 Parameter Store diagnostic in `deploy.sh` (`SSM path ... returned N parameter(s)` / `Env keys
 written: ...`). The debug step and extra diagnostics should be removed once the deploy is stable.
 
-## TLS
-Not terminated yet: the instance serves HTTP on 8080 to start. Before real go-live, front it with
-**Caddy/nginx + a domain** (automatic HTTPS) on the same instance, or move behind an ALB/CloudFront.
-Tracked in [known issues](../known-issues.md).
+## TLS / HTTPS — Caddy reverse proxy (implemented)
+HTTPS is terminated by a **Caddy** container on the same instance (automatic Let's Encrypt
+certificate + auto-renewal), reverse-proxying to the app on `localhost:8080`. The app itself binds
+`127.0.0.1:8080` only and is **not** reachable from the internet; Caddy is the sole public
+entrypoint on 80 + 443.
+
+- **Units (both owned by `deploy.sh`, re-written on every deploy, kept in sync with `deploy/`):**
+  `gym-backend.service` (`-p 127.0.0.1:8080:8080`) and `caddy.service`
+  (`--network host`, mounts `/etc/gym-backend/Caddyfile`, certs persisted in the `gym_caddy_data`
+  Docker volume so restarts don't re-hit ACME rate limits).
+- **Hostname (nothing hardcoded, one-line swappable):** `deploy.sh` resolves `DOMAIN` as
+  (a) SSM `/gym-backend/DOMAIN` if set, else (b) a free `<ip-with-dashes>.sslip.io` name derived
+  from the instance's public IP via IMDS. sslip.io maps that name to the IP with no DNS records, so
+  Caddy gets a publicly-trusted cert immediately. **To move to a real domain:** point an A record at
+  the Elastic IP, set SSM `/gym-backend/DOMAIN` to it, and redeploy — no code/config change.
+- **Requires:** a **stable public IP** (allocate an **Elastic IP** and associate it, or the
+  sslip.io name breaks on reboot) and security-group inbound **80 + 443** open to the internet;
+  **8080 must NOT be open** publicly. `forward-headers-strategy: framework` in `application.yml`
+  makes Spring honour Caddy's `X-Forwarded-Proto/Host/For`.
+- **Cert issuance** happens on the first HTTPS request and needs inbound 80 reachable (ACME
+  HTTP-01); it can take a few seconds. Current host: `https://65-1-53-124.sslip.io/`.
+
+> sslip.io is a free third-party DNS service — fine for getting running and for testing, but for a
+> public App Store / Play Store launch, switch `DOMAIN` to an owned domain (one SSM value) to drop
+> the external DNS dependency.
 
 ## Not yet done
-Rate limiting (next slice), tracing export, request-summary metrics, TLS termination. RDS backups +
-restore drill before go-live. See [known issues](../known-issues.md).
+Rate limiting (next slice), tracing export, request-summary metrics. RDS backups +
+restore drill before go-live. Move `DOMAIN` from the sslip.io default to an owned domain before a
+public store launch. See [known issues](../known-issues.md).

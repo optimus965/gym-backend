@@ -16,8 +16,11 @@ RestartSec=5
 TimeoutStopSec=40
 # Run in the foreground (no -d) so systemd tracks the real container lifecycle.
 ExecStartPre=-/usr/bin/docker rm -f gym-backend
+# Bind to 127.0.0.1 only: the app is NOT reachable from the internet directly. The Caddy
+# reverse proxy (deploy/caddy.service, host network) terminates HTTPS and forwards to
+# localhost:8080. Keep inbound 8080 closed in the security group; open only 80 + 443.
 ExecStart=/usr/bin/docker run --rm --name gym-backend \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   --env-file /etc/gym-backend/app.env \
   ${IMAGE}
 # SIGTERM -> Spring graceful shutdown inside the container.

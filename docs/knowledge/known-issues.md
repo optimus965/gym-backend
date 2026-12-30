@@ -34,8 +34,11 @@ branch + atomic owner grant) is now implemented, see [onboarding](features/onboa
   Parameter Store). Refresh-token rotation/revocation is handled by Cognito; `/auth/logout` is a
   client-side token discard. Deploy target is a single EC2 instance via SSM — see
   [deployment](operations/deployment.md).
-- **TLS termination.** The EC2 deploy serves HTTP on 8080 to start. Before real go-live, front
-  it with Caddy/nginx + a domain (automatic HTTPS) or an ALB/CloudFront (CLAUDE.md §7).
+- **TLS termination — DONE (Caddy).** HTTPS is terminated by a Caddy container on the instance
+  (automatic Let's Encrypt), proxying to the app on `localhost:8080`; the app no longer exposes 8080
+  publicly. Hostname defaults to a free `<ip>.sslip.io` and is swappable to an owned domain via SSM
+  `/gym-backend/DOMAIN`. See [deployment → TLS/HTTPS](operations/deployment.md). **Follow-up:** move
+  off sslip.io to an owned domain before a public App Store / Play Store launch.
 - **Remove temporary deploy diagnostics.** The CI/CD workflow has a temporary "Debug OIDC claims"
   step and `deploy/deploy.sh` has names-only Parameter Store echo lines, added while debugging the
   first deploy (see [deployment troubleshooting log](operations/deployment.md)). Remove both once

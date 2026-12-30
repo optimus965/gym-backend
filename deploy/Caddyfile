@@ -1,0 +1,20 @@
+# Caddy reverse proxy for gym-backend. Terminates HTTPS (automatic Let's Encrypt
+# certificate + auto-renewal) and forwards to the app on localhost:8080.
+#
+# The hostname is NOT hardcoded: it comes from the DOMAIN environment variable, which
+# deploy.sh resolves per deploy (SSM Parameter Store /gym-backend/DOMAIN if set, else the
+# instance's public IP as a free <ip-with-dashes>.sslip.io name). To move to a real domain
+# later, set the DOMAIN parameter in SSM and redeploy -- nothing here changes.
+#
+# NOTE: deploy.sh writes this exact content to /etc/gym-backend/Caddyfile on the instance
+# (it is the single source shipped via SSM). Keep this file and that heredoc in sync.
+
+{
+	# Automatic HTTPS is on by default. Uncomment to receive Let's Encrypt expiry notices:
+	# email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy localhost:8080
+}
